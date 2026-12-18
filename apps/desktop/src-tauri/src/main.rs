@@ -2,6 +2,7 @@
 
 mod audio;
 mod catalog;
+mod song_database;
 #[cfg(test)]
 mod tests;
 

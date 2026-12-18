@@ -2,6 +2,7 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::{Component, Path, PathBuf},
+    sync::Arc,
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -9,6 +10,8 @@ use replay_core::inspect_brd;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::song_database::SongDatabase;
 
 pub const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_REPLAY_ENTRIES: usize = 50_000;
@@ -20,6 +23,8 @@ pub struct Catalog {
     pub root: PathBuf,
     pub database: PathBuf,
     pub replay_dir: Option<PathBuf>,
+    #[serde(skip)]
+    snapshot: Arc<SongDatabase>,
 }
 
 #[derive(Default, Deserialize)]
@@ -105,10 +110,12 @@ impl Catalog {
         } else {
             find_replays(&root, &config)
         };
+        let snapshot = Arc::new(SongDatabase::capture(&database)?);
         let catalog = Self {
             root,
             database,
             replay_dir,
+            snapshot,
         };
         catalog.songs("")?;
         Ok(catalog)
@@ -116,7 +123,7 @@ impl Catalog {
 
     fn database(&self) -> Result<Connection, String> {
         let connection =
-            Connection::open_with_flags(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            Connection::open_with_flags(self.snapshot.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .map_err(database_error)?;
         connection
             .busy_timeout(Duration::from_secs(2))

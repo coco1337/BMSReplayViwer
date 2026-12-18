@@ -36,11 +36,12 @@ If you only need a single file to open offline, `reference/standalone.html` is a
 - **Replays:** Compatible `.brd` files with 9-byte key-input records, key codes ±1 through ±8, and NORMAL, MIRROR, or RANDOM. MIRROR and RANDOM require the recorded lane shuffle. DP, mines, `#LNTYPE 2`, in-chart RANDOM/conditional blocks, S-RANDOM, and scratch key code ±9 are not supported by the current Rust engine.
 - **SHA-256 mismatch:** Select the exact chart file the replay was recorded against. A similarly named or edited chart is not enough.
 - **File or analysis limit:** A chart and a replay can each be up to 8 MiB. The Rust engine also limits timeline length, event count, and matching work.
+- **Song database is changing or needs recovery:** Let Endless Dream finish scanning or close it cleanly, then reconnect. Reconnect or restart the viewer to refresh the song list.
 - **No matching replay in the library:** Check the chosen profile and difficulty. If the database points to a moved chart, use **Choose files manually**.
 
 ## Privacy
 
-No account is needed. The desktop app reads the local `songdata.db` in read-only mode and keeps its folder selection in local webview storage. The web viewer processes selected chart, replay, and audio files in your browser; it does not upload them. Only synthetic examples are intended for this repository. Do not commit your own charts, replays, song databases, or music.
+No account is needed. The desktop app queries a temporary copy of the local `songdata.db` and its SQLite journal (if present). Single-database rollback recovery runs only on the temporary copy; multi-database recovery is not attempted. It does not change the original database or its SQLite sidecar files. The temporary snapshot stays on this computer and is removed when the app releases it. Folder selection is stored locally in the system webview. The web viewer processes selected chart, replay, and audio files in your browser; it does not upload them. Only synthetic examples are intended for this repository. Do not commit your own charts, replays, song databases, or music.
 
 ## Build from source
 

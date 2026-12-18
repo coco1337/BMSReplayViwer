@@ -25,7 +25,7 @@ function tone(seconds, hertz) {
   return wave;
 }
 
-function createFixture(root) {
+function createFixture(root, walMode, rollbackMode) {
   const folder = path.join(root, 'songs', 'fixture');
   const replayDir = path.join(root, 'player', 'tester', 'replay');
   fs.mkdirSync(folder, { recursive: true });
@@ -38,8 +38,11 @@ function createFixture(root) {
   raw.writeInt8(-4, 9); raw.writeBigInt64LE(1524000n, 10);
   const keyinput = gzipSync(raw).toString('base64url');
   const dbPath = path.join(root, 'songdata.db');
-  const db = new DatabaseSync(dbPath);
+  const source = walMode || rollbackMode ? path.join(path.dirname(root), 'fixture-writer.db') : dbPath;
+  const db = new DatabaseSync(source);
+  if (walMode) db.exec('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;');
   db.exec('CREATE TABLE song (sha256 TEXT,title TEXT,subtitle TEXT,artist TEXT,path TEXT PRIMARY KEY,level INTEGER,difficulty INTEGER,mode INTEGER)');
+  if (walMode) db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
   const write = db.prepare('INSERT INTO song VALUES (?, ?, ?, ?, ?, ?, ?, 7)');
   for (const [name, level, difficulty] of [['Normal', 6, 2], ['Hyper', 9, 3]]) {
     const chart = `#TITLE Synthetic Audio\n#ARTIST Replay Viewer\n#SUBTITLE ${name}\n#BPM 120\n#WAV01 bg.wav\n#WAV02 key.wav\n#00001:01\n#00018:00\n#00054:00020002`;
@@ -48,6 +51,29 @@ function createFixture(root) {
     fs.writeFileSync(chartPath, chart);
     write.run(sha256, 'Synthetic Audio', name, 'Replay Viewer', difficulty === 2 ? path.relative(root, chartPath) : chartPath, level, difficulty);
     fs.writeFileSync(path.join(replayDir, `${sha256}.brd`), gzipSync(JSON.stringify({ sha256, player: name, keyinput })));
+  }
+  if (walMode) {
+    fs.copyFileSync(source, dbPath);
+    fs.copyFileSync(source + '-wal', dbPath + '-wal');
+    fs.mkdirSync(dbPath + '-shm'); // Force the app to avoid creating a source wal-index.
+  }
+  if (rollbackMode) {
+    db.exec(`
+      PRAGMA journal_mode=DELETE;
+      PRAGMA synchronous=FULL;
+      PRAGMA cache_size=4;
+      PRAGMA cache_spill=ON;
+      CREATE TABLE padding (body BLOB);
+      WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<40)
+        INSERT INTO padding SELECT zeroblob(8192) FROM seq;
+      BEGIN IMMEDIATE;
+      UPDATE song SET title='Uncommitted title';
+      UPDATE padding SET body=randomblob(8192);
+    `);
+    fs.copyFileSync(source, dbPath);
+    fs.copyFileSync(source + '-journal', dbPath + '-journal');
+    assert.equal(fs.readFileSync(dbPath + '-journal').subarray(0,8).toString('hex'), 'd9d505f920a163d7');
+    db.exec('ROLLBACK');
   }
   db.close();
   return dbPath;
@@ -74,8 +100,13 @@ async function main() {
   const exe = path.resolve(process.argv[2] ?? path.join(repo, 'target', 'release', 'replay-desktop.exe'));
   const scratch = fs.mkdtempSync(path.join(repo, 'target', 'desktop-smoke-'));
   const game = path.join(scratch, 'Endless Dream');
-  const dbPath = createFixture(game);
+  const walMode = process.argv.includes('--wal');
+  const rollbackMode = process.argv.includes('--rollback');
+  assert(!(walMode && rollbackMode));
+  const dbPath = createFixture(game, walMode, rollbackMode);
   const before = fs.readFileSync(dbPath);
+  const beforeWal = walMode ? fs.readFileSync(dbPath + '-wal') : null;
+  const beforeJournal = rollbackMode ? fs.readFileSync(dbPath + '-journal') : null;
   const port = await debugPort();
   const app = spawn(exe, [], { cwd: scratch, windowsHide: true, stdio: 'inherit', env: {
     ...process.env, WEBVIEW2_USER_DATA_FOLDER: path.join(scratch, 'WebView'),
@@ -175,6 +206,16 @@ async function main() {
     const resumed = await until(async () => (await evaluate('window.startedSounds'))?.[0], 'BGM did not resume after seeking');
     assert(Math.abs(resumed[1] - 1) < 0.005);
     assert.deepEqual(fs.readFileSync(dbPath), before);
+    if (walMode) {
+      assert.deepEqual(fs.readFileSync(dbPath + '-wal'), beforeWal);
+      assert.deepEqual(fs.readdirSync(dbPath + '-shm'), []);
+      console.log('Source WAL was unchanged and its unavailable wal-index path was untouched.');
+    }
+    if (rollbackMode) {
+      assert.deepEqual(fs.readFileSync(dbPath + '-journal'), beforeJournal);
+      assert(!fs.existsSync(dbPath + '-wal') && !fs.existsSync(dbPath + '-shm'));
+      console.log('Hot rollback recovered from the private copy; original DB and rollback journal were unchanged.');
+    }
     console.log('Desktop smoke passed: native sample parity, matching BRD, channel 54 press/release, BGM/keysound timing, seek and read-only DB.');
   } finally {
     socket?.close();
