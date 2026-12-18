@@ -155,6 +155,8 @@ async function main() {
 
     await waitText('status', 'Sample chart');
     assert.equal(await text('nNotes'), '220');
+    assert.equal(await text('volume-value'), '35%');
+    assert.equal(await evaluate(`${element('volume')}.getAttribute('aria-valuetext')`), '35%');
     assert.equal(await text('miss'), '5 / 2');
     await evaluate(`localStorage.setItem('replay-viewer-endless-dream', JSON.stringify({root:${JSON.stringify(game)}})); setTimeout(() => location.reload(), 20)`);
     await delay(200);
@@ -187,6 +189,12 @@ async function main() {
 
     await evaluate(`{
       window.startedSounds=[];
+      const createGain=AudioContext.prototype.createGain;
+      AudioContext.prototype.createGain=function(){
+        const node=createGain.call(this);
+        window.observedMasterGain=node.gain;
+        return node;
+      };
       const nativeStart=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(at,offset){
         window.startedSounds.push([at,offset,this.buffer.duration,Math.abs(this.buffer.getChannelData(0)[10])]);
@@ -202,9 +210,28 @@ async function main() {
     assert(sounds.every(sound => sound[3] > 0));
     assert(Math.abs(sounds[1][0] - sounds[0][0] - 0.5) < 0.03);
     assert.notEqual(await text('time'), '00:00.000');
+    const volumeTo = value => evaluate(`{ const slider=${element('volume')}; slider.value=${value}; slider.dispatchEvent(new Event('input')); slider.dispatchEvent(new Event('change')); }`);
+    await evaluate('window.firstMasterGain=window.observedMasterGain');
+    assert(Math.abs((await evaluate('window.observedMasterGain.value')) - 0.35) < 0.005);
+    await volumeTo(0);
+    assert.equal(await text('volume-value'), '0%');
+    await until(() => evaluate('window.observedMasterGain.value===0'), 'master gain did not mute');
+    await volumeTo(100);
+    assert.equal(await text('volume-value'), '100%');
+    await until(() => evaluate('window.observedMasterGain.value===1'), 'master gain did not reach original volume');
+    assert.equal(await evaluate('window.observedMasterGain===window.firstMasterGain'), true);
+    assert.match(await text('play'), /Pause/);
+    await volumeTo(42);
     await evaluate(`${element('play')}.click(); ${element('seek')}.value=1000; ${element('seek')}.dispatchEvent(new Event('input')); window.startedSounds.length=0; ${element('play')}.click()`);
     const resumed = await until(async () => (await evaluate('window.startedSounds'))?.[0], 'BGM did not resume after seeking');
     assert(Math.abs(resumed[1] - 1) < 0.005);
+    const beforeReload = await evaluate('performance.timeOrigin');
+    await evaluate('setTimeout(() => location.reload(), 20)');
+    await until(async () => {
+      try { return (await evaluate('performance.timeOrigin')) > beforeReload; } catch { return false; }
+    }, 'viewer did not reload');
+    await waitText('volume-value','42%');
+    assert.equal(await evaluate(`${element('volume')}.valueAsNumber`),42);
     assert.deepEqual(fs.readFileSync(dbPath), before);
     if (walMode) {
       assert.deepEqual(fs.readFileSync(dbPath + '-wal'), beforeWal);
@@ -216,7 +243,7 @@ async function main() {
       assert(!fs.existsSync(dbPath + '-wal') && !fs.existsSync(dbPath + '-shm'));
       console.log('Hot rollback recovered from the private copy; original DB and rollback journal were unchanged.');
     }
-    console.log('Desktop smoke passed: native sample parity, matching BRD, channel 54 press/release, BGM/keysound timing, seek and read-only DB.');
+    console.log('Desktop smoke passed: native sample parity, matching BRD, channel 54 press/release, BGM/keysound timing, seek, live master volume, volume persistence and read-only DB.');
   } finally {
     socket?.close();
     app.kill();

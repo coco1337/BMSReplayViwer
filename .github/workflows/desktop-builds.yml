@@ -61,7 +61,7 @@ jobs:
       - name: Test Rust workspace
         run: cargo test --workspace --locked
       - name: Test build options
-        run: node --test scripts/build-desktop.test.cjs
+        run: node --test scripts/build-desktop.test.cjs scripts/chart-player.test.mjs
       - name: Check web regression
         run: node scripts/smoke-test.cjs --pair-digests
       - name: Build and package

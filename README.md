@@ -25,6 +25,7 @@ If you only need a single file to open offline, `reference/standalone.html` is a
 | Control | What it does |
 | --- | --- |
 | Play / Pause or **Space** | Start or pause the timeline. Playback speed applies to both audio and the overlay. |
+| **Volume** | Adjust BGM and keysounds together while playing. It starts at 35%; 0% mutes audio, and 100% keeps the original playback level. Your setting is saved locally. |
 | Timeline slider, overview, or scroll over the lanes | Jump to a section. Arrow keys seek by 250 ms; use the nearby buttons to skip a second or move between measures. |
 | Click a chart note or key press | Show the event time and timing error. Long notes show press/release errors and hold length when those inputs exist. |
 | Select a row in **Timing by lane** | Highlight that lane. Mean timing shows bias; standard deviation shows consistency. |

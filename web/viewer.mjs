@@ -1,3 +1,4 @@
+import { DEFAULT_VOLUME } from './chart-player.mjs';
 import { loadBackend, readSample } from './wasm-backend.mjs';
 import { createFolderPlayer, indexSongFolder } from './web-song-folder.mjs';
 const $=id=>document.getElementById(id), LANES=['1','2','3','4','5','6','7','S'], DISPLAY=[7,0,1,2,3,4,5,6], C={green:'#59e1cc',early:'#8db5ff',late:'#ff9c82',extra:'#c796f1',white:'#e7edf6',blue:'#8daefa'};
@@ -6,6 +7,29 @@ let files={}, request=0, pending=false, songFolder, timelineDuration=0;
 let alignmentRequest=0, playbackRequest=0, starting=false, audioClock, frame;
 let longNotesByLane=[], longReleases=[];
 const native = Boolean(globalThis.__TAURI__?.core);
+const VOLUME_KEY = 'replay-viewer-volume';
+let masterVolume = DEFAULT_VOLUME;
+try {
+  const saved = localStorage.getItem(VOLUME_KEY);
+  if (saved !== null && /^\d{1,3}$/.test(saved) && Number(saved) <= 100) masterVolume = Number(saved);
+} catch { /* Browser storage may be disabled. */ }
+
+function updateVolume() {
+  const label = `${masterVolume}%`;
+  $('volume').value = masterVolume;
+  $('volume').setAttribute('aria-valuetext', label);
+  $('volume-value').textContent = label;
+  replay?.audio?.setVolume(masterVolume);
+}
+$('volume').addEventListener('input', event => {
+  masterVolume = event.currentTarget.valueAsNumber;
+  updateVolume();
+});
+$('volume').addEventListener('change', () => {
+  try { localStorage.setItem(VOLUME_KEY, String(masterVolume)); }
+  catch { /* The current session can still use the slider. */ }
+});
+updateVolume();
 const fmt=(t)=>{t=Math.max(0,t);let m=Math.floor(t/60000),s=Math.floor(t/1000)%60,ms=Math.floor(t)%1000;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(ms).padStart(3,'0')};
 const signed=(n,d=1)=>Number.isFinite(n)?(n>0?'+':'')+n.toFixed(d):'—';
 const num=n=>n.toLocaleString('en-US');
@@ -327,7 +351,10 @@ async function openWasm(readBytes, inputs) {
 }
 
 function showAudioStatus() {
-  if (replay.audio) replay.audio.activate();
+  if (replay.audio) {
+    replay.audio.setVolume(masterVolume);
+    replay.audio.activate();
+  }
   else $('audio-status').textContent = 'Visual playback only.';
 }
 

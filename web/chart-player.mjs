@@ -1,5 +1,7 @@
 const DECODE_BUDGET = 256 * 1024 * 1024;
 const LOOKAHEAD = 0.15;
+const VOLUME_RAMP_SECONDS = 0.015;
+export const DEFAULT_VOLUME = 35;
 
 export class ChartPlayer {
   constructor(manifest, readSample, audioContext, showStatus) {
@@ -11,7 +13,23 @@ export class ChartPlayer {
     this.sources = new Set();
     this.generation = 0;
     this.disposed = false;
+    this.volume = DEFAULT_VOLUME;
     this.available = manifest.samples.length > 0;
+  }
+
+  setVolume(percent) {
+    if (!Number.isFinite(percent)) return;
+    const next = Math.max(0, Math.min(100, percent));
+    if (next === this.volume) return;
+    this.volume = next;
+    if (this.masterGain) {
+      const { context, gain } = this.masterGain;
+      const now = context.currentTime;
+      const current = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current, now);
+      gain.linearRampToValueAtTime(next / 100, now + VOLUME_RAMP_SECONDS);
+    }
   }
 
   activate() {
@@ -68,7 +86,11 @@ export class ChartPlayer {
     const cues = this.manifest.cues;
     const output = context.createDynamicsCompressor();
     this.output = output;
-    output.connect(context.destination);
+    const masterGain = context.createGain();
+    this.masterGain = masterGain;
+    masterGain.gain.setValueAtTime(this.volume / 100, context.currentTime);
+    output.connect(masterGain);
+    masterGain.connect(context.destination);
     const clock = () => (origin + Math.max(0, context.currentTime - start) * speed) * 1000;
     let next = 0;
     while (next < cues.length && cues[next].time_us / 1_000_000 < origin) {
@@ -113,6 +135,8 @@ export class ChartPlayer {
     this.sources.clear();
     this.output?.disconnect();
     this.output = null;
+    this.masterGain?.disconnect();
+    this.masterGain = null;
   }
 
   dispose() {
