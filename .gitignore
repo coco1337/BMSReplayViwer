@@ -1,0 +1,37 @@
+# Rust, Tauri and web build output
+/target/
+/apps/desktop/target/
+/dist/
+/web/pkg/
+/node_modules/
+/.vercel/
+/.env
+/.env.*
+!.env.example
+
+# Earlier local builds and handoff archives
+/build/
+/bms-replay-timing-starter.zip
+# Local analysis inputs / databases / exports
+*.brd
+*.bms
+*.bme
+*.bml
+*.bmson
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.csv
+*.ogg
+*.wav
+*.mp3
+!fixtures/synthetic.bms
+!fixtures/synthetic.brd
+/private/
+/local-data/
+/replays/
+/charts/
+.DS_Store
+Thumbs.db

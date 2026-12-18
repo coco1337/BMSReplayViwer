@@ -1,0 +1,4 @@
+[workspace]
+members = ["crates/replay-core", "crates/replay-wasm", "apps/desktop/src-tauri"]
+default-members = ["crates/replay-core", "crates/replay-wasm"]
+resolver = "3"

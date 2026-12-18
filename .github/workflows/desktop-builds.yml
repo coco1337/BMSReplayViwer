@@ -1,0 +1,73 @@
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Platform to build
+        type: choice
+        default: all
+        options: [all, windows, linux, macos]
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - id: targets
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          windows='{"target":"windows","arch":"x64","runner":"windows-2025","ext":"exe"}'
+          linux='{"target":"linux","arch":"x64","runner":"ubuntu-24.04","ext":"tar.gz"}'
+          macos='{"target":"macos","arch":"arm64","runner":"macos-15","ext":"zip"},{"target":"macos","arch":"x64","runner":"macos-15-intel","ext":"zip"}'
+          case "$TARGET" in
+            windows) selected="$windows" ;;
+            linux) selected="$linux" ;;
+            macos) selected="$macos" ;;
+            all) selected="$windows,$linux,$macos" ;;
+            *) exit 1 ;;
+          esac
+          printf 'matrix={"include":[%s]}\n' "$selected" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - if: matrix.target == 'linux'
+        name: Install Linux build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config
+      - name: Install Rust stable
+        run: rustup toolchain install stable --profile minimal
+      - name: Test Rust workspace
+        run: cargo test --workspace --locked
+      - name: Test build options
+        run: node --test scripts/build-desktop.test.cjs
+      - name: Check web regression
+        run: node scripts/smoke-test.cjs --pair-digests
+      - name: Build and package
+        run: node scripts/build-desktop.cjs --target ${{ matrix.target }} --arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ReplayViewer-${{ matrix.target }}-${{ matrix.arch }}
+          path: dist/desktop/ReplayViewer-${{ matrix.target }}-${{ matrix.arch }}.${{ matrix.ext }}
+          if-no-files-found: error
