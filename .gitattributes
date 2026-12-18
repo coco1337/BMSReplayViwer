@@ -1,0 +1,2 @@
+# The replay stores the SHA-256 of these exact chart bytes.
+/fixtures/synthetic.bms -text

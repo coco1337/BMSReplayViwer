@@ -1,7 +1,7 @@
 {
   "framework": null,
-  "buildCommand": null,
-  "installCommand": null,
+  "buildCommand": "node scripts/build-vercel.cjs",
+  "installCommand": "",
   "outputDirectory": "web",
   "headers": [
     { "source": "/(.*)", "headers": [

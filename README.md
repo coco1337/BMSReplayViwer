@@ -61,7 +61,11 @@ node scripts/serve-web.cjs
 
 Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/) in a current Chrome or Edge browser. Match the `wasm-bindgen-cli` version to the `wasm-bindgen` package in `Cargo.lock` when updating dependencies. Open the WASM viewer over HTTP or HTTPS, not via `file://`.
 
-The web build generates `web/pkg/`. For static hosting, deploy the built `web/` directory **including** that folder. It is ignored by Git, and the included `vercel.json` does not build WASM by itself.
+The web build generates `web/pkg/`, which is intentionally ignored by Git. For static hosting, deploy the built `web/` directory **including** that folder.
+
+**Vercel:** Import the repository using framework preset **Other**, the repository root as Root Directory, and **Node.js 24.x**. The checked-in `vercel.json` runs `node scripts/build-vercel.cjs` and serves `web/`. The script prepares Rust and the matching wasm-bindgen CLI from `Cargo.lock`, builds the browser engine, and verifies that the synthetic replay analyzes successfully before Vercel publishes. The first build may take longer while it installs the toolchain.
+
+After deployment, open the site and check that the sample displays 220 chart notes. If the engine does not load, check the deployment log and confirm that `/pkg/replay_wasm_bg.wasm` responds with HTTP 200.
 
 ### Tests
 
